@@ -38,6 +38,9 @@ jobs:
         with:
           ref: main
           fetch-depth: 0
+          # GITHUB_TOKEN cannot push commits that touch .github/workflows/:
+          # SYNC_PUSH_TOKEN (contents + workflows write on this repo) can.
+          token: ${{ secrets.SYNC_PUSH_TOKEN || github.token }}
 
       - name: Merge upstream into main
         env:
@@ -54,8 +57,9 @@ jobs:
           fi
 
           if git merge --no-edit upstream/main; then
-            # A push made with GITHUB_TOKEN starts no other workflow, so CI on
-            # the merged main runs from the next push or pull request.
+            # Pushed with SYNC_PUSH_TOKEN, CI runs on the merged main. With
+            # GITHUB_TOKEN it starts no other workflow, and CI waits for the
+            # next push or pull request.
             git push origin HEAD:main
             exit 0
           fi

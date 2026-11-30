@@ -42,6 +42,11 @@ La PR all'originale la apre il secret **`UPSTREAM_PR_TOKEN`**: token *classic* c
 dell'account che firma la PR (`GITHUB_TOKEN` non può aprire PR in un altro repository), salvato su Bitwarden.
 Senza secret il workflow si limita a un avviso.
 
+Il merge di `upstream/main` nel fork lo spinge il secret **`SYNC_PUSH_TOKEN`**: token *fine-grained* limitato a
+`Dieffetech/koskidex` con Contents e Workflows in scrittura, salvato su Bitwarden. Serve perché `GITHUB_TOKEN` non
+può spingere commit che toccano `.github/workflows/` (GitHub rifiuta il push). Senza secret il workflow usa
+`GITHUB_TOKEN`: funziona finché l'originale non tocca i workflow, poi il push fallisce e il merge va fatto a mano.
+
 ## Controlli automatici
 
 | Cosa | Dove | Quando |
