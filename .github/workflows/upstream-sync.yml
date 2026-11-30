@@ -38,9 +38,6 @@ jobs:
         with:
           ref: main
           fetch-depth: 0
-          # GITHUB_TOKEN cannot push commits that touch .github/workflows/:
-          # SYNC_PUSH_TOKEN (contents + workflows write on this repo) can.
-          token: ${{ secrets.SYNC_PUSH_TOKEN || github.token }}
 
       - name: Merge upstream into main
         env:
@@ -56,22 +53,31 @@ jobs:
             exit 0
           fi
 
-          if git merge --no-edit upstream/main; then
-            # Pushed with SYNC_PUSH_TOKEN, CI runs on the merged main. With
-            # GITHUB_TOKEN it starts no other workflow, and CI waits for the
-            # next push or pull request.
-            git push origin HEAD:main
-            exit 0
+          open_issue() {
+            gh label create "$ISSUE_LABEL" --color FBCA04 --description "Fork and upstream diverged" --force
+            if [ -z "$(gh issue list --label "$ISSUE_LABEL" --state open --json number --jq '.[0].number')" ]; then
+              gh issue create --label "$ISSUE_LABEL" --title "$1" \
+                --body "Merge it by hand: \`git fetch upstream && git merge upstream/main\`, check, push. See CLAUDE.md."
+            fi
+            exit 1
+          }
+
+          if ! git merge --no-edit upstream/main; then
+            git merge --abort
+            open_issue "upstream/main does not merge cleanly into main"
           fi
 
-          git merge --abort
-          gh label create "$ISSUE_LABEL" --color FBCA04 --description "Fork and upstream diverged" --force
-          if [ -z "$(gh issue list --label "$ISSUE_LABEL" --state open --json number --jq '.[0].number')" ]; then
-            gh issue create --label "$ISSUE_LABEL" \
-              --title "upstream/main does not merge cleanly into main" \
-              --body "Merge it by hand: \`git fetch upstream && git merge upstream/main\`, resolve, push. See CLAUDE.md."
+          # GITHUB_TOKEN cannot push workflow changes, and on purpose no token
+          # here can: upstream workflows run with this fork's secrets, so a
+          # person reviews them before they land.
+          if [ -n "$(git diff --name-only ORIG_HEAD HEAD -- .github/workflows/)" ]; then
+            git reset --hard ORIG_HEAD
+            open_issue "upstream/main changes .github/workflows/: merge it by hand"
           fi
-          exit 1
+
+          # A push made with GITHUB_TOKEN starts no other workflow, so CI on
+          # the merged main runs from the next push or pull request.
+          git push origin HEAD:main
 
       - name: Open or refresh the pull request upstream
         env:
